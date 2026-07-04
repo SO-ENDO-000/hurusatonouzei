@@ -119,7 +119,7 @@
 <body>
 <div class="wrap">
   <header class="app">
-    <h1>手取り予報 <span class="muted" style="font-size:13px;font-weight:400">（仮称・v0.6）</span></h1>
+    <h1>手取り予報 <span class="muted" style="font-size:13px;font-weight:400">（仮称・v0.7）</span></h1>
     <p class="tag">給与・事業・年金＋株・不動産を月別の確定/予測で入れて、税金・手取り・来年の納付・ふるさと納税の効果を予報。</p>
   </header>
 
@@ -179,6 +179,16 @@
           <option value="over65">65歳以上</option>
         </select>
       </div>
+
+      <details class="adv" id="otherIncDetails">
+        <summary>他の所得を合算（副業・兼業など）</summary>
+        <div style="margin-top:8px">
+          <div id="oi_salary_w"><label class="f">給与収入（年額）</label><input type="number" step="10000" data-ns="otherInc" data-key="salary" id="oi_salary" value="0"></div>
+          <div id="oi_biz_w"><label class="f">事業・雑所得など（所得・年額）</label><input type="number" step="10000" data-ns="otherInc" data-key="biz" id="oi_biz" value="0"></div>
+          <div id="oi_pension_w"><label class="f">公的年金収入（年額）</label><input type="number" step="10000" data-ns="otherInc" data-key="pension" id="oi_pension" value="0"></div>
+          <p class="hint">上で選んだ「主たる所得」に合算して総合課税で計算します（副業サラリーマン等）。社会保険は主たる所得の設定を使う簡易計算です。</p>
+        </div>
+      </details>
 
       <details class="adv" open>
         <summary>所得控除の入力</summary>
@@ -464,6 +474,7 @@ function blankState(){
     kyosai:0, lifeIns:0, dependents:0, otherDed:0, furusatoDone:0,
     stock: { gain:0, declareGain:false, carryLoss:0, dividend:0, divMethod:"none" },
     realestate: { income:0, expense:0, blueMode:"none" },
+    otherInc: { salary:0, biz:0, pension:0 },
     months: MONTHS.map((_,i)=>({ sales:0, exp:0, status: i<6 ? "fix":"pred" })),
   };
 }
@@ -511,6 +522,15 @@ function compute(opts){
     incDedLabel = "公的年金等控除"; incDed = A>0?pd:0;
     grossForTedori = A;
   }
+
+  // 他の所得（副業・兼業など）を総合課税へ合算（主たる所得と同じ種類は二重計上を避けて無視）
+  const oi = S.otherInc||{};
+  const oiSalary = S.incomeType==="salary" ? 0 : (+oi.salary||0);
+  const oiPension = S.incomeType==="pension" ? 0 : (+oi.pension||0);
+  const oiBiz = S.incomeType==="business" ? 0 : (+oi.biz||0);
+  const otherSoh = (oiSalary>0 ? Math.max(0, oiSalary - salaryDeduction(oiSalary)) : 0)
+    + (oiPension>0 ? Math.max(0, oiPension - pensionDeduction(oiPension, S.pensionAge)) : 0) + oiBiz;
+  sohShotoku = sohShotoku + otherSoh;
 
   // 不動産所得（総合課税へ合流）・株/配当（分離課税レーン）
   const re = calcRealestate(S.realestate);
@@ -563,7 +583,7 @@ function compute(opts){
   const totalBurden = totalTax + social;
   const investIncome = st.sepTaxable + st.aggDividend;
   const reGross = Math.max(0, (+(S.realestate||{}).income||0) - (+(S.realestate||{}).expense||0));
-  const grossAll = grossForTedori + reGross + investIncome;
+  const grossAll = grossForTedori + reGross + investIncome + otherSoh;
   const tedori = grossAll - totalBurden;
   const burdenRate = grossAll>0 ? totalBurden/grossAll : 0;
 
@@ -577,7 +597,7 @@ function compute(opts){
   return { type, A, B, bizIncome, incDedLabel, incDed, sohShotoku,
     nhi, pension, tenbiki, social, taxableIncome, incomeTaxTotal, mr,
     residentIncomePortion, residentTax, bizTax, re, st,
-    investIncome, reGross, grossAll, furusatoLimit,
+    investIncome, reGross, grossAll, otherSoh, furusatoLimit,
     donate, fDeduct, fIncomeTaxSave, fResidentSave, fReikin,
     yoteiThisYear, yoteiNext, settleIncomeTax, totalTax, totalBurden,
     tedori, burdenRate, grossForTedori };
@@ -611,6 +631,9 @@ function renderTypeUI(){
   document.getElementById("pensionFields").style.display = pen?"block":"none";
   document.getElementById("autoSocialWrap").style.display = biz?"block":"none";
   document.getElementById("tenbikiHint").style.display = biz?"none":"block";
+  document.getElementById("oi_salary_w").style.display = S.incomeType==="salary" ? "none":"block";
+  document.getElementById("oi_biz_w").style.display = S.incomeType==="business" ? "none":"block";
+  document.getElementById("oi_pension_w").style.display = S.incomeType==="pension" ? "none":"block";
 }
 function renderMonths(){
   const tb=document.getElementById("monthBody"); tb.innerHTML="";
@@ -647,7 +670,8 @@ function renderResults(){
   document.getElementById("kpiIncome").textContent=yen(showGross);
   let incomeSub = r.type==="business" ? `売上 ${yen(r.A)} − 経費 ${yen(r.B)}`
     : `${r.incDedLabel} ${yen(r.incDed)} → 所得 ${yen(r.sohShotoku)}`;
-  if(((r.reGross||0)+(r.investIncome||0))>0) incomeSub += ` ＋不動産/株 ${yen((r.reGross||0)+(r.investIncome||0))}`;
+  const extraInc=(r.reGross||0)+(r.investIncome||0)+(r.otherSoh||0);
+  if(extraInc>0) incomeSub += ` ＋他所得 ${yen(extraInc)}`;
   document.getElementById("kpiIncomeSub").textContent = incomeSub;
   document.getElementById("kpiBurden").textContent=yen(r.totalBurden);
   document.getElementById("kpiRate").textContent=`収入に対して ${(r.burdenRate*100).toFixed(1)}%`;
@@ -663,6 +687,7 @@ function renderResults(){
     rows.push([r.incDedLabel,-r.incDed,true]);
     rows.push([r.type==="salary"?"＝ 給与所得":"＝ 雑所得（年金）",r.sohShotoku,false,"mid"]);
   }
+  if((r.otherSoh||0)>0) rows.push(["＋ 他の所得（副業など・合算）",r.otherSoh,true]);
   if((r.reGross||0)>0) rows.push(["＋ 不動産所得（総合・合算）",r.reGross,true]);
   if(r.re && r.re.lossForAggregation>0) rows.push(["− 不動産赤字の損益通算",-r.re.lossForAggregation,true]);
   rows.push(["所得税＋復興特別税",r.incomeTaxTotal,false]);
