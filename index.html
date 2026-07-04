@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+<title>手取り予報 — 税金・現金じゅんび予報（仮）</title>
+<meta name="theme-color" content="#2f6f4f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="手取り予報">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%92%B0%3C/text%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='18' fill='%232f6f4f'/%3E%3Ctext x='50' y='72' font-size='62' text-anchor='middle'%3E%F0%9F%92%B0%3C/text%3E%3C/svg%3E">
+<style>
+  :root{
+    --bg:#f6f7f9; --card:#fff; --ink:#1c2430; --sub:#5b6675; --line:#e5e8ec;
+    --accent:#2f6f4f; --accent-weak:#e7f1eb; --warn:#b4690e; --warn-weak:#fbf1e2;
+    --pred:#3a6ea5; --pred-weak:#eaf1f8; --fix:#2f6f4f; --danger:#b3413a;
+    --radius:12px; --shadow:0 1px 2px rgba(20,30,45,.06),0 4px 16px rgba(20,30,45,.05);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:"Segoe UI","Hiragino Kaku Gothic ProN","Yu Gothic UI",Meiryo,system-ui,sans-serif;
+    line-height:1.6;font-size:15px;-webkit-text-size-adjust:100%}
+  .wrap{max-width:980px;margin:0 auto;padding:20px 16px 80px}
+  header.app{margin:6px 0 18px}
+  header.app h1{font-size:22px;margin:0 0 4px;letter-spacing:.02em}
+  header.app .tag{color:var(--sub);font-size:13px;margin:0}
+  .banner{display:flex;gap:10px;align-items:flex-start;background:var(--warn-weak);
+    border:1px solid #efd8b6;color:#6d4408;border-radius:10px;padding:10px 12px;margin:12px 0;font-size:13px}
+  .banner b{color:var(--warn)}
+  .privacy{background:var(--accent-weak);border:1px solid #cfe4d7;color:#204d38;
+    border-radius:10px;padding:8px 12px;margin:0 0 16px;font-size:12.5px}
+  .grid{display:grid;gap:16px}
+  @media(min-width:820px){.grid.cols{grid-template-columns:1fr 1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+    box-shadow:var(--shadow);padding:16px 16px 18px}
+  .card h2{font-size:15px;margin:0 0 12px;display:flex;align-items:center;gap:8px}
+  .card h2 .n{background:var(--accent);color:#fff;width:20px;height:20px;border-radius:6px;
+    display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700}
+  label.f{display:block;font-size:12.5px;color:var(--sub);margin:10px 0 3px}
+  input[type=number],select{width:100%;padding:8px 10px;border:1px solid var(--line);
+    border-radius:8px;font-size:14px;background:#fff;color:var(--ink);font-family:inherit}
+  input[type=number]:focus,select:focus{outline:2px solid var(--accent-weak);border-color:var(--accent)}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  /* segmented income-type selector */
+  .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:#eef1f4;
+    padding:5px;border-radius:12px;margin:2px 0 4px}
+  .seg-btn{border:1px solid transparent;background:transparent;border-radius:9px;padding:10px 6px;
+    font-size:14px;font-weight:600;color:var(--sub);cursor:pointer;font-family:inherit;transition:.12s}
+  .seg-btn .ic{display:block;font-size:18px;margin-bottom:2px}
+  .seg-btn.on{background:#fff;color:var(--accent);border-color:#cfe4d7;box-shadow:var(--shadow)}
+  .seg-desc{font-size:12px;color:var(--sub);margin:4px 2px 2px}
+  /* monthly table */
+  table.months{width:100%;border-collapse:collapse;font-size:13.5px}
+  table.months th,table.months td{padding:5px 6px;border-bottom:1px solid var(--line);text-align:right}
+  table.months th{color:var(--sub);font-weight:600;font-size:12px;text-align:right}
+  table.months th:first-child,table.months td:first-child{text-align:left}
+  table.months input{width:100%;padding:5px 6px;border:1px solid transparent;border-radius:6px;
+    text-align:right;font-size:13.5px;background:#fbfcfd}
+  table.months input:focus{border-color:var(--line);background:#fff}
+  .stbtn{border:1px solid var(--line);background:#fff;border-radius:20px;padding:3px 9px;
+    font-size:11.5px;cursor:pointer;color:var(--sub);white-space:nowrap;font-family:inherit}
+  .stbtn.fix{background:var(--accent-weak);border-color:#cfe4d7;color:var(--fix);font-weight:600}
+  .stbtn.pred{background:var(--pred-weak);border-color:#d3e2f1;color:var(--pred);font-weight:600}
+  tr.pred-row td:first-child{color:var(--pred)}
+  tr.fix-row td:first-child{color:var(--fix)}
+  tfoot td{font-weight:700;border-top:2px solid var(--line);border-bottom:none;padding-top:8px}
+  .muted{color:var(--sub);font-size:12px}
+  /* results */
+  .headline{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:0 0 16px}
+  @media(max-width:640px){.headline{grid-template-columns:1fr}}
+  .kpi{background:linear-gradient(180deg,#fff,#fbfcfd);border:1px solid var(--line);
+    border-radius:var(--radius);padding:14px;box-shadow:var(--shadow)}
+  .kpi .l{font-size:12px;color:var(--sub);margin:0 0 4px}
+  .kpi .v{font-size:24px;font-weight:800;letter-spacing:-.01em;margin:0;font-variant-numeric:tabular-nums}
+  .kpi .s{font-size:11.5px;color:var(--sub);margin:3px 0 0}
+  .kpi.hi .v{color:var(--accent)}
+  .kpi.tax .v{color:var(--danger)}
+  table.brk{width:100%;border-collapse:collapse;font-size:14px}
+  table.brk td{padding:7px 4px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+  table.brk td:last-child{text-align:right;font-weight:600}
+  table.brk tr.sum td{border-top:2px solid var(--ink);border-bottom:none;font-weight:800;padding-top:9px}
+  table.brk tr.mid td{font-weight:700}
+  table.brk .ind{padding-left:16px;color:var(--sub);font-weight:400}
+  .furusato{background:var(--accent-weak);border:1px solid #cfe4d7;border-radius:var(--radius);
+    padding:14px 16px;margin-top:14px}
+  .furusato .big{font-size:26px;font-weight:800;color:var(--accent);font-variant-numeric:tabular-nums}
+  ul.cal{list-style:none;margin:0;padding:0}
+  ul.cal li{display:flex;align-items:baseline;gap:12px;padding:9px 4px;border-bottom:1px solid var(--line)}
+  ul.cal li .d{font-size:12px;color:var(--sub);width:96px;flex:none;font-variant-numeric:tabular-nums}
+  ul.cal li .t{flex:1}
+  ul.cal li .a{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+  ul.cal .total{margin-top:8px;font-weight:800;display:flex;justify-content:space-between;padding-top:8px}
+  details.adv{margin-top:8px}
+  details.adv summary{cursor:pointer;font-size:13px;color:var(--accent);font-weight:600}
+  .foot{color:var(--sub);font-size:12px;margin-top:26px;text-align:center;line-height:1.9}
+  .foot code{background:#eef0f3;padding:1px 5px;border-radius:4px}
+  .toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:2px 0 0}
+  .toolbar button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 12px;
+    font-size:12.5px;cursor:pointer;color:var(--sub);font-family:inherit}
+  .toolbar button:hover{border-color:var(--accent);color:var(--accent)}
+  .hint{font-size:12px;color:var(--sub);background:#f2f4f7;border-radius:8px;padding:8px 10px;margin:8px 0 0}
+  table.cmp{width:100%;border-collapse:collapse;font-size:13.5px}
+  table.cmp th,table.cmp td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
+  table.cmp th:first-child,table.cmp td:first-child{text-align:left;color:var(--sub)}
+  table.cmp thead th{color:var(--sub);font-size:12px;font-weight:600}
+  table.cmp tr.sum td{border-top:2px solid var(--ink);font-weight:800}
+  table.cmp .dn{color:var(--accent);font-weight:700}
+  .fnote{margin-top:12px;font-size:13px;background:var(--accent-weak);border:1px solid #cfe4d7;border-radius:10px;padding:10px 12px}
+  .fnote p{margin:0 0 6px}
+  .fnote .benefit{font-size:15px}
+  ul.checklist{list-style:none;margin:0;padding:0}
+  ul.checklist li{padding:10px 4px;border-bottom:1px solid var(--line)}
+  ul.checklist li b{display:block;color:var(--accent);margin-bottom:2px;font-size:14px}
+  ul.checklist li span{font-size:13px;color:var(--sub)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="app">
+    <h1>手取り予報 <span class="muted" style="font-size:13px;font-weight:400">（仮称・v0.5）</span></h1>
+    <p class="tag">給与・事業・年金＋株・不動産を月別の確定/予測で入れて、税金・手取り・来年の納付・ふるさと納税の効果を予報。</p>
+  </header>
+
+  <div class="privacy">🔒 入力データはこの端末のブラウザ内（localStorage）だけに保存され、<b>外部サーバーには一切送信されません</b>。</div>
+
+  <div class="banner">
+    <span>⚠️</span>
+    <div><b>定数は令和7年分（所得税）・令和8年度（住民税・国民年金）ベースで検証済み。</b>
+    ただし<b>国民健康保険料は自治体差が大きいため概算</b>です（正確な額は「自分で入力」推奨）。本ツールは概算であり、確定申告の正式判断には使わず「ざっくり予報」用に。</div>
+  </div>
+
+  <div class="grid cols">
+    <!-- 設定 -->
+    <section class="card" id="settingsCard">
+      <h2><span class="n">1</span>まず、所得のタイプを選ぶ</h2>
+      <div class="seg" id="incomeTypeSeg">
+        <button class="seg-btn" data-type="salary"><span class="ic">💼</span>給与所得</button>
+        <button class="seg-btn" data-type="business"><span class="ic">🧾</span>事業所得</button>
+        <button class="seg-btn" data-type="pension"><span class="ic">🌱</span>年金所得</button>
+      </div>
+      <p class="seg-desc" id="segDesc"></p>
+
+      <label class="f">対象年（西暦）</label>
+      <input type="number" id="year" step="1">
+
+      <!-- 事業所得だけの設定 -->
+      <div id="businessFields">
+        <div class="row2">
+          <div>
+            <label class="f">申告方式</label>
+            <select id="filing">
+              <option value="65">青色申告（65万控除・e-Tax等）</option>
+              <option value="55">青色申告（55万控除）</option>
+              <option value="10">青色申告（10万控除）</option>
+              <option value="0">白色申告（控除なし）</option>
+            </select>
+          </div>
+          <div>
+            <label class="f">個人事業税の区分</label>
+            <select id="biztype">
+              <option value="5">第1種事業（5%・物販/飲食/請負など）</option>
+              <option value="4">第2種（4%）</option>
+              <option value="3">第3種（3%・一部の自由業）</option>
+              <option value="0">非課税・対象外</option>
+            </select>
+          </div>
+        </div>
+        <label class="f">昨年の予定納税基準額（あれば・今年の予定納税判定に使用）</label>
+        <input type="number" id="yoteiBase" step="10000" placeholder="例: 0（初年度・15万未満なら0でOK）">
+      </div>
+
+      <!-- 年金所得だけの設定 -->
+      <div id="pensionFields" style="display:none">
+        <label class="f">年齢区分（公的年金等控除の判定）</label>
+        <select id="pensionAge">
+          <option value="under65">65歳未満</option>
+          <option value="over65">65歳以上</option>
+        </select>
+      </div>
+
+      <details class="adv" open>
+        <summary>所得控除の入力</summary>
+        <div style="margin-top:8px">
+          <!-- 事業/年金のみ: 国保・年金の自動概算 -->
+          <div id="autoSocialWrap">
+            <div class="row2">
+              <div>
+                <label class="f">国保・国民年金を自動概算する</label>
+                <select id="autoSocial">
+                  <option value="1">自動で概算する</option>
+                  <option value="0">自分で入力する</option>
+                </select>
+              </div>
+              <div>
+                <label class="f">世帯の国保加入人数</label>
+                <input type="number" id="nhiPeople" step="1" min="1" value="1">
+              </div>
+            </div>
+            <div class="row2" id="manualSocialWrap" style="display:none">
+              <div>
+                <label class="f">国民健康保険料（年額）</label>
+                <input type="number" id="nhiManual" step="1000" value="0">
+              </div>
+              <div>
+                <label class="f">国民年金保険料（年額）</label>
+                <input type="number" id="pensionManual" step="1000" value="0">
+              </div>
+            </div>
+          </div>
+          <!-- 給与/年金: 社保は月別表の「社保(天引き)」列から自動集計 -->
+          <p class="hint" id="tenbikiHint" style="display:none">社会保険料は、右の月別表の「社保（天引き）」列の合計を自動で控除します。</p>
+
+          <div class="row2">
+            <div>
+              <label class="f">小規模企業共済・iDeCo（年額）</label>
+              <input type="number" id="kyosai" step="1000" value="0">
+            </div>
+            <div>
+              <label class="f">生命保険料控除（見込・年額）</label>
+              <input type="number" id="lifeIns" step="1000" value="0">
+            </div>
+          </div>
+          <div class="row2">
+            <div>
+              <label class="f">扶養・配偶者控除（対象人数）</label>
+              <input type="number" id="dependents" step="1" min="0" value="0">
+            </div>
+            <div>
+              <label class="f">医療費控除・その他（年額）</label>
+              <input type="number" id="otherDed" step="1000" value="0">
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <details class="adv" id="stockDetails">
+        <summary>株・配当を申告に含める（分離課税）</summary>
+        <div style="margin-top:8px">
+          <label class="f"><input type="checkbox" data-ns="stock" data-key="declareGain" id="st_declareGain">　譲渡益を確定申告する（特定口座・源泉ありで申告しないならOFF）</label>
+          <label class="f">上場株式等の譲渡損益（年間・損失はマイナス）</label>
+          <input type="number" step="10000" data-ns="stock" data-key="gain" id="st_gain" value="0">
+          <label class="f">繰越譲渡損失（前年以前・正の数）</label>
+          <input type="number" step="10000" data-ns="stock" data-key="carryLoss" id="st_carryLoss" value="0">
+          <label class="f">上場株の配当（額面・年間）</label>
+          <input type="number" step="10000" data-ns="stock" data-key="dividend" id="st_dividend" value="0">
+          <label class="f">配当の課税方式</label>
+          <select data-ns="stock" data-key="divMethod" id="st_divMethod">
+            <option value="none">申告不要（源泉のみ・上限に影響なし）</option>
+            <option value="sep">申告分離（20.315%）</option>
+            <option value="agg">総合課税（配当控除あり）</option>
+          </select>
+          <p class="hint">⚠ NISAは入れないでください（非課税・申告対象外）。株を申告すると上限は増えますが、国保・扶養控除等に影響することがあります（本ツール未反映）。</p>
+        </div>
+      </details>
+
+      <details class="adv" id="realestateDetails">
+        <summary>不動産所得を含める（総合課税）</summary>
+        <div style="margin-top:8px">
+          <label class="f">年間の総収入（家賃・礼金・更新料など）</label>
+          <input type="number" step="10000" data-ns="realestate" data-key="income" id="re_income" value="0">
+          <label class="f">必要経費（管理費・修繕・減価償却・借入利子など込み）</label>
+          <input type="number" step="10000" data-ns="realestate" data-key="expense" id="re_expense" value="0">
+          <label class="f">青色申告特別控除（不動産）</label>
+          <select data-ns="realestate" data-key="blueMode" id="re_blueMode">
+            <option value="none">なし（白色）</option>
+            <option value="10">10万円</option>
+            <option value="55">55万円（事業的規模）</option>
+            <option value="65">65万円（事業的規模＋e-Tax等）</option>
+          </select>
+          <p class="hint">赤字は他の所得と損益通算します（土地取得の借入利子制限は簡易版では未反映）。減価償却は経費に含めて入力してください。</p>
+        </div>
+      </details>
+
+      <label class="f" style="margin-top:12px">すでに寄付したふるさと納税（年額）</label>
+      <input type="number" id="furusatoDone" step="1000" value="0">
+
+      <div class="toolbar" style="margin-top:14px">
+        <button id="exportBtn">💾 バックアップ保存</button>
+        <button id="importBtn">📂 バックアップ読込</button>
+        <button id="sampleBtn">サンプル</button>
+        <button id="resetBtn">リセット</button>
+        <input type="file" id="importFile" accept="application/json,.json" style="display:none">
+      </div>
+      <p class="muted" id="saveStatus" style="margin:8px 0 0">✓ 入力は自動でこの端末（ブラウザ）に保存されます。別端末へ移すときは「バックアップ保存」を。</p>
+    </section>
+
+    <!-- 月別入力 -->
+    <section class="card">
+      <h2><span class="n">2</span><span id="monthTitle">月別の収入</span></h2>
+      <p class="muted" style="margin:-4px 0 10px">各月の状態を <span class="stbtn fix" style="cursor:default">確定</span> / <span class="stbtn pred" style="cursor:default">予測</span> で切り替え。済んだ月＝確定／これから＝予測。</p>
+      <table class="months">
+        <thead><tr><th>月</th><th id="thA">売上</th><th id="thB">経費</th><th>状態</th></tr></thead>
+        <tbody id="monthBody"></tbody>
+        <tfoot>
+          <tr><td>合計</td><td id="sumA">¥0</td><td id="sumB">¥0</td><td></td></tr>
+        </tfoot>
+      </table>
+      <p class="muted" id="fixNote" style="margin-top:8px"></p>
+    </section>
+  </div>
+
+  <!-- 結果 -->
+  <section class="card" style="margin-top:16px">
+    <h2><span class="n">3</span>着地予報</h2>
+    <div class="headline">
+      <div class="kpi hi"><p class="l" id="kpiIncomeLabel">収入</p><p class="v" id="kpiIncome">¥0</p><p class="s" id="kpiIncomeSub"></p></div>
+      <div class="kpi tax"><p class="l">税金＋社会保険の合計</p><p class="v" id="kpiBurden">¥0</p><p class="s" id="kpiRate"></p></div>
+      <div class="kpi"><p class="l">手取り見込み</p><p class="v" id="kpiTedori">¥0</p><p class="s">＝収入−税−社保</p></div>
+    </div>
+
+    <div class="grid cols">
+      <div><table class="brk" id="brkTable"></table></div>
+      <div>
+        <div class="furusato">
+          <p class="muted" style="margin:0 0 2px">ふるさと納税の上限めやす</p>
+          <span class="big" id="furusatoLimit">¥0</span>
+          <p class="muted" id="furusatoRemain" style="margin:4px 0 0"></p>
+        </div>
+        <h2 style="margin:18px 0 10px;font-size:14px">🗓 来年の納付カレンダー（現金じゅんび）</h2>
+        <ul class="cal" id="calList"></ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ふるさと納税 する/しない 比較 -->
+  <section class="card" style="margin-top:16px">
+    <h2><span class="n">4</span>ふるさと納税 する / しない 比較</h2>
+    <div id="furusatoCompare"></div>
+  </section>
+
+  <!-- ほかに使える控除チェック -->
+  <section class="card" style="margin-top:16px">
+    <h2><span class="n">5</span>ほかに使える控除チェック</h2>
+    <p class="muted" id="marginalNote" style="margin:-4px 0 10px"></p>
+    <ul class="checklist" id="deductionList"></ul>
+  </section>
+
+  <p class="foot">
+    データはブラウザ内のみ・自動保存。<code>index.html</code> 単体で動きます。<br>
+    ※本ツールは一般的な概算であり税務助言ではありません。正確な金額は e-Tax / 会計ソフト / 税理士でご確認ください。
+  </p>
+</div>
+
+<script>
+"use strict";
+/* ============================================================
+   手取り予報 v0.2 — 給与/事業/年金の所得タイプ別 税金・現金じゅんび予報
+   ※税額定数は暫定（令和8年度=2026年の正式値を検証中→差し替え予定）
+   ============================================================ */
+
+/* ---------- 暫定定数（TODO: 検証結果で差し替え） ---------- */
+const TAX = {
+  incomeBrackets: [ // 所得税 速算表 [課税所得の上限, 税率, 控除額]  ※TODO 令和8年度で確認
+    [1950000, 0.05, 0],[3300000, 0.10, 97500],[6950000, 0.20, 427500],
+    [9000000, 0.23, 636000],[18000000, 0.33, 1536000],[40000000, 0.40, 2796000],
+    [Infinity, 0.45, 4796000],
+  ],
+  reconstructionRate: 0.021,        // 復興特別所得税（令和7・8年分。令和9年分以後は組替）
+  residentRate: 0.10,
+  residentPerCapita: 5000,          // 住民税 均等割4,000+森林環境税1,000（標準・超過課税は自治体差）
+  pensionAnnual: 215040,            // 国民年金 令和8年度 月17,920×12（厚労省R8.1.23公表）
+  nhi: { incomeRate: 0.11, perCapita: 60000, cap: 1130000, basic: 430000 }, // 国保 概算（自治体差大・手入力推奨）
+  bizTaxDeduction: 2900000,
+  yoteiThreshold: 150000,
+  dependentDeduction: 380000,       // 扶養・配偶者（簡易・一律38万）
+  personalDedDiff: 50000,           // 住民税 調整控除の人的控除差（基礎・簡易）
+  separateRate: 0.20315,            // 株・配当 申告分離（所15.315%+住5%）
+  separateResidentRate: 0.05,       // 分離の住民税分（ふるさと納税 分子加算用）
+  separateFallbackRate: 0.15,       // 総合課税所得=0のときのふるさと分母税率
+  dividendCreditIncome: 0.10,       // 配当控除 所得税分（課税所得1000万以下）
+  dividendCreditResident: 0.028,    // 配当控除 住民税分（同上）
+  blueRealestate: { "10":100000, "55":550000, "65":650000, none:0 }, // 不動産の青色控除
+};
+
+// 給与所得控除 ※TODO 令和7年改正で最低額が変わった可能性（要検証）
+function salaryDeduction(inc){
+  if(inc<=1900000) return Math.min(inc,650000);   // 最低保障65万（令和7年分以後）
+  if(inc<=3600000) return inc*0.3+80000;
+  if(inc<=6600000) return inc*0.2+440000;
+  if(inc<=8500000) return inc*0.1+1100000;
+  return 1950000;
+}
+// 公的年金等控除（合計所得1,000万円以下を前提）※TODO 要検証
+function pensionDeduction(inc, age){
+  if(age==="over65"){ if(inc<=3300000) return Math.min(inc,1100000); }
+  else{ if(inc<=1300000) return Math.min(inc,600000); }
+  if(inc<=4100000) return inc*0.25+275000;
+  if(inc<=7700000) return inc*0.15+685000;
+  if(inc<=10000000) return inc*0.05+1455000;
+  return 1955000;
+}
+// 基礎控除（所得税）令和7・8年分：合計所得に応じ段階（本則58万＋特例加算） ※出典 国税庁No.1199
+function basicDeductionIncome(total){
+  const t=[[1320000,950000],[3360000,880000],[4890000,680000],[6550000,630000],
+    [23500000,580000],[24000000,480000],[24500000,320000],[25000000,160000],[Infinity,0]];
+  for(const [u,d] of t) if(total<=u) return d;
+  return 0;
+}
+// 基礎控除（住民税）：最高43万（据置）
+function basicDeductionResident(total){
+  const t=[[24000000,430000],[24500000,290000],[25000000,150000],[Infinity,0]];
+  for(const [u,d] of t) if(total<=u) return d;
+  return 0;
+}
+// 住民税 調整控除（簡易：人的控除差＝基礎＋扶養）
+function adjustmentCredit(pmd, taxableResident, totalIncome){
+  if(totalIncome>25000000) return 0;
+  if(taxableResident<=2000000) return Math.min(pmd, taxableResident)*0.05;
+  return Math.max((pmd-(taxableResident-2000000))*0.05, 2500);
+}
+// 株・配当（分離課税レーン）※NISA・特定口座源泉あり申告不要は除外
+function calcStock(s){
+  s = s || {};
+  const gain = s.declareGain ? (+s.gain||0) : 0;              // 申告しない譲渡益は寄与0
+  const divSep = (s.divMethod==="sep") ? (+s.dividend||0) : 0;
+  const divAgg = (s.divMethod==="agg") ? (+s.dividend||0) : 0;
+  const afterCarry = (gain + divSep) - (+s.carryLoss||0);
+  let sepTaxable=0, carryForward=0;
+  if(afterCarry<=0) carryForward = -afterCarry; else sepTaxable = afterCarry;
+  return {
+    sepTaxable, sepTax: Math.round(sepTaxable*TAX.separateRate),
+    aggDividend: divAgg,
+    dividendCreditIncome: Math.round(divAgg*TAX.dividendCreditIncome),
+    dividendCreditResident: Math.round(divAgg*TAX.dividendCreditResident),
+    residentBaseAdd: Math.round(sepTaxable*TAX.separateResidentRate),
+    carryForward,
+  };
+}
+// 不動産所得（総合課税・簡易：損益通算あり、土地取得利子制限は未反映）
+function calcRealestate(re){
+  re = re || {};
+  const raw = (+re.income||0) - (+re.expense||0);
+  const blueLimit = TAX.blueRealestate[re.blueMode||"none"] || 0;
+  const blue = Math.min(Math.max(0,raw), blueLimit);
+  const reIncome = raw - blue;
+  if(reIncome>=0) return { income: reIncome, lossForAggregation:0, blue };
+  return { income:0, lossForAggregation: -reIncome, blue };
+}
+
+const MONTHS = ["1月","2月","3月","4月","5月","6月","7月","8月","9月","10月","11月","12月"];
+const KEY = "tedori-yohou-v1";
+const yen = n => "¥" + Math.round(n||0).toLocaleString("ja-JP");
+
+const TYPES = {
+  salary:   { desc:"会社員・パート・アルバイトなど、給与でお金を受け取る人。", title:"月別の給与", colA:"給与(額面)", colB:"社保(天引き)", incomeLabel:"給与収入（額面）" },
+  business: { desc:"フリーランス・個人事業主。売上から経費を引いて所得を出す人。", title:"月別の売上・経費", colA:"売上", colB:"経費", incomeLabel:"事業所得（売上−経費）" },
+  pension:  { desc:"公的年金（国民年金・厚生年金）を受け取る人。", title:"月別の年金収入", colA:"年金収入", colB:"社保(天引き)", incomeLabel:"年金収入" },
+};
+
+/* ---------- 状態 ---------- */
+function blankState(){
+  return {
+    incomeType:"business", year:2026, filing:"65", biztype:"5", yoteiBase:0, pensionAge:"under65",
+    autoSocial:"1", nhiPeople:1, nhiManual:0, pensionManual:0,
+    kyosai:0, lifeIns:0, dependents:0, otherDed:0, furusatoDone:0,
+    stock: { gain:0, declareGain:false, carryLoss:0, dividend:0, divMethod:"none" },
+    realestate: { income:0, expense:0, blueMode:"none" },
+    months: MONTHS.map((_,i)=>({ sales:0, exp:0, status: i<6 ? "fix":"pred" })),
+  };
+}
+let S = load() || blankState();
+if(!S.incomeType) S.incomeType = "business"; // 旧データ移行
+
+function load(){ try{ const r=localStorage.getItem(KEY); return r?JSON.parse(r):null; }catch(e){ return null; } }
+let saveT;
+function save(){ clearTimeout(saveT); saveT=setTimeout(()=>{ try{localStorage.setItem(KEY,JSON.stringify(S)); flashSaved();}catch(e){} },250); }
+function flashSaved(){
+  const el=document.getElementById("saveStatus"); if(!el) return;
+  const d=new Date(), p=n=>String(n).padStart(2,"0");
+  el.textContent=`✓ 保存しました（${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}）— この端末のブラウザ内`;
+}
+
+/* ---------- 税額計算エンジン ---------- */
+function calcIncomeTax(t){ for(const [c,r,d] of TAX.incomeBrackets){ if(t<=c) return Math.max(0,t*r-d); } return 0; }
+function marginalRate(t){ for(const [c,r] of TAX.incomeBrackets){ if(t<=c) return r; } return 0.45; }
+function round1000(n){ return Math.max(0, Math.floor(n/1000)*1000); }
+
+function compute(){
+  const type = S.incomeType;
+  const A = S.months.reduce((a,m)=>a+(+m.sales||0),0); // 収入側（売上/給与/年金収入）
+  const B = S.months.reduce((a,m)=>a+(+m.exp||0),0);   // 事業=経費、給与/年金=社保天引き
+
+  let sohShotoku=0, incDedLabel="", incDed=0, bizIncome=0, blue=0, bizTax=0, grossForTedori=0;
+
+  if(type==="business"){
+    bizIncome = Math.max(0, A - B);
+    blue = Math.min(bizIncome, (+S.filing)*10000);
+    sohShotoku = Math.max(0, bizIncome - blue);
+    incDedLabel = "青色/白色 特別控除"; incDed = blue;
+    const rate=(+S.biztype||0)/100;
+    bizTax = rate>0 ? Math.max(0,(bizIncome - TAX.bizTaxDeduction))*rate : 0;
+    grossForTedori = bizIncome;
+  }else if(type==="salary"){
+    const sd = salaryDeduction(A);
+    sohShotoku = Math.max(0, A - sd);
+    incDedLabel = "給与所得控除"; incDed = A>0?sd:0;
+    grossForTedori = A;
+  }else{ // pension
+    const pd = pensionDeduction(A, S.pensionAge);
+    sohShotoku = Math.max(0, A - pd);
+    incDedLabel = "公的年金等控除"; incDed = A>0?pd:0;
+    grossForTedori = A;
+  }
+
+  // 不動産所得（総合課税へ合流）・株/配当（分離課税レーン）
+  const re = calcRealestate(S.realestate);
+  sohShotoku = Math.max(0, sohShotoku + re.income - re.lossForAggregation);
+  const st = calcStock(S.stock);
+  sohShotoku = sohShotoku + st.aggDividend;
+
+  // 社会保険料
+  let nhi=0, pension=0, tenbiki=0;
+  if(type==="business"){
+    if(S.autoSocial==="1"){
+      const base = Math.max(0, sohShotoku - TAX.nhi.basic);
+      nhi = Math.min(TAX.nhi.cap, base*TAX.nhi.incomeRate + TAX.nhi.perCapita*Math.max(1,+S.nhiPeople||1));
+      pension = TAX.pensionAnnual*Math.max(1,+S.nhiPeople||1);
+    }else{ nhi=+S.nhiManual||0; pension=+S.pensionManual||0; }
+  }else{
+    tenbiki = B; // 給与/年金は天引き社保
+  }
+  const social = nhi + pension + tenbiki;
+
+  // 所得控除
+  const depDed=(+S.dependents||0)*TAX.dependentDeduction;
+  const commonDed = social + (+S.kyosai||0) + (+S.lifeIns||0) + depDed + (+S.otherDed||0);
+
+  // 所得税
+  const taxableIncome = round1000(sohShotoku - (basicDeductionIncome(sohShotoku) + commonDed));
+  const incomeTax = Math.max(0, calcIncomeTax(taxableIncome) - st.dividendCreditIncome);
+  const incomeTaxTotal = Math.floor((incomeTax + incomeTax*TAX.reconstructionRate)/100)*100;
+
+  // 住民税（所得割 − 調整控除 ＋ 均等割）
+  const taxableResident = round1000(sohShotoku - (basicDeductionResident(sohShotoku) + commonDed));
+  const pmd = TAX.personalDedDiff * (1 + (+S.dependents||0));
+  const adjCredit = adjustmentCredit(pmd, taxableResident, sohShotoku);
+  const residentIncomePortion = Math.max(0, taxableResident*TAX.residentRate - adjCredit - st.dividendCreditResident);
+  const residentTax = residentIncomePortion + (taxableResident>0 ? TAX.residentPerCapita : 0);
+
+  // ふるさと納税 上限めやす
+  const mr = marginalRate(taxableIncome);
+  const denomRate = taxableIncome>0 ? mr : TAX.separateFallbackRate;
+  const residentBaseForFurusato = residentIncomePortion + st.residentBaseAdd;
+  const furusatoLimit = residentBaseForFurusato>0
+    ? residentBaseForFurusato*0.2/(0.9 - denomRate*(1+TAX.reconstructionRate)) + 2000 : 2000;
+
+  // 予定納税
+  const yoteiThisYear = (+S.yoteiBase||0) >= TAX.yoteiThreshold ? Math.floor((+S.yoteiBase||0)/3) : 0;
+  const yoteiNext = incomeTaxTotal >= TAX.yoteiThreshold ? Math.floor(incomeTaxTotal/3) : 0;
+  const settleIncomeTax = Math.max(0, incomeTaxTotal - yoteiThisYear*2);
+
+  const totalTax = incomeTaxTotal + residentTax + bizTax + st.sepTax;
+  const totalBurden = totalTax + social;
+  const investIncome = st.sepTaxable + st.aggDividend;
+  const reGross = Math.max(0, (+(S.realestate||{}).income||0) - (+(S.realestate||{}).expense||0));
+  const grossAll = grossForTedori + reGross + investIncome;
+  const tedori = grossAll - totalBurden;
+  const burdenRate = grossAll>0 ? totalBurden/grossAll : 0;
+
+  // ふるさと納税 する/しない 比較（寄付済みがあればその額、なければ上限額で試算）
+  const donate = Math.round(Math.max(0, Math.min(furusatoLimit, (+S.furusatoDone>0 ? +S.furusatoDone : furusatoLimit))));
+  const fDeduct = Math.max(0, donate - 2000);
+  const fIncomeTaxSave = Math.round(fDeduct * mr * 1.021);
+  const fResidentSave = Math.round(fDeduct * (1 - mr*1.021));
+  const fReikin = Math.round(donate * 0.3);
+
+  return { type, A, B, bizIncome, incDedLabel, incDed, sohShotoku,
+    nhi, pension, tenbiki, social, taxableIncome, incomeTaxTotal, mr,
+    residentIncomePortion, residentTax, bizTax, re, st,
+    investIncome, reGross, grossAll, furusatoLimit,
+    donate, fDeduct, fIncomeTaxSave, fResidentSave, fReikin,
+    yoteiThisYear, yoteiNext, settleIncomeTax, totalTax, totalBurden,
+    tedori, burdenRate, grossForTedori };
+}
+
+/* ---------- カレンダー ---------- */
+function buildCalendar(r){
+  const N=(+S.year)+1, ev=[];
+  if(r.settleIncomeTax>0) ev.push([`${N}/3/15`,"所得税（確定申告・第3期分）",r.settleIncomeTax]);
+  if(r.yoteiNext>0){ ev.push([`${N}/7`,"所得税 予定納税 第1期（来年分）",r.yoteiNext]);
+                     ev.push([`${N}/11`,"所得税 予定納税 第2期（来年分）",r.yoteiNext]); }
+  if(r.residentTax>0){ const q=Math.round(r.residentTax/4);
+    [["6","第1期"],["8","第2期"],["10","第3期"],["翌1","第4期"]].forEach(([m,l])=>ev.push([`${N}/${m}`,`住民税 ${l}`,q])); }
+  if(r.bizTax>0){ const h=Math.round(r.bizTax/2);
+    ev.push([`${N}/8`,"個人事業税 第1期",h]); ev.push([`${N}/11`,"個人事業税 第2期",h]); }
+  return ev;
+}
+
+/* ---------- 描画 ---------- */
+function renderTypeUI(){
+  const t = TYPES[S.incomeType];
+  document.querySelectorAll("#incomeTypeSeg .seg-btn").forEach(b=>
+    b.classList.toggle("on", b.dataset.type===S.incomeType));
+  document.getElementById("segDesc").textContent = t.desc;
+  document.getElementById("monthTitle").textContent = t.title;
+  document.getElementById("thA").textContent = t.colA;
+  document.getElementById("thB").textContent = t.colB;
+  document.getElementById("kpiIncomeLabel").textContent = t.incomeLabel;
+  const biz = S.incomeType==="business", pen = S.incomeType==="pension";
+  document.getElementById("businessFields").style.display = biz?"block":"none";
+  document.getElementById("pensionFields").style.display = pen?"block":"none";
+  document.getElementById("autoSocialWrap").style.display = biz?"block":"none";
+  document.getElementById("tenbikiHint").style.display = biz?"none":"block";
+}
+function renderMonths(){
+  const tb=document.getElementById("monthBody"); tb.innerHTML="";
+  S.months.forEach((m,i)=>{
+    const tr=document.createElement("tr");
+    tr.className = m.status==="fix" ? "fix-row":"pred-row";
+    tr.innerHTML =
+      `<td>${MONTHS[i]}</td>
+       <td><input type="number" step="10000" data-i="${i}" data-k="sales" value="${m.sales||""}" placeholder="0"></td>
+       <td><input type="number" step="10000" data-i="${i}" data-k="exp" value="${m.exp||""}" placeholder="0"></td>
+       <td><button class="stbtn ${m.status}" data-st="${i}">${m.status==="fix"?"確定":"予測"}</button></td>`;
+    tb.appendChild(tr);
+  });
+  tb.querySelectorAll("input").forEach(inp=>inp.addEventListener("input",e=>{
+    S.months[+e.target.dataset.i][e.target.dataset.k]=+e.target.value||0; save(); renderResults(); renderMonthFoot();
+  }));
+  tb.querySelectorAll("[data-st]").forEach(b=>b.addEventListener("click",e=>{
+    const i=+e.target.dataset.st; S.months[i].status=S.months[i].status==="fix"?"pred":"fix";
+    save(); renderMonths(); renderResults();
+  }));
+  renderMonthFoot();
+}
+function renderMonthFoot(){
+  const A=S.months.reduce((a,m)=>a+(+m.sales||0),0), B=S.months.reduce((a,m)=>a+(+m.exp||0),0);
+  document.getElementById("sumA").textContent=yen(A);
+  document.getElementById("sumB").textContent=yen(B);
+  const nFix=S.months.filter(m=>m.status==="fix").length;
+  const fixA=S.months.filter(m=>m.status==="fix").reduce((a,m)=>a+(+m.sales||0),0);
+  document.getElementById("fixNote").textContent=`確定 ${nFix}ヶ月（${TYPES[S.incomeType].colA} ${yen(fixA)}） ／ 予測 ${12-nFix}ヶ月。確定が増えるほど予報の精度が上がります。`;
+}
+function renderResults(){
+  const r=compute();
+  const showGross = (r.grossAll && r.grossAll!==r.grossForTedori) ? r.grossAll : r.grossForTedori;
+  document.getElementById("kpiIncome").textContent=yen(showGross);
+  let incomeSub = r.type==="business" ? `売上 ${yen(r.A)} − 経費 ${yen(r.B)}`
+    : `${r.incDedLabel} ${yen(r.incDed)} → 所得 ${yen(r.sohShotoku)}`;
+  if(((r.reGross||0)+(r.investIncome||0))>0) incomeSub += ` ＋不動産/株 ${yen((r.reGross||0)+(r.investIncome||0))}`;
+  document.getElementById("kpiIncomeSub").textContent = incomeSub;
+  document.getElementById("kpiBurden").textContent=yen(r.totalBurden);
+  document.getElementById("kpiRate").textContent=`収入に対して ${(r.burdenRate*100).toFixed(1)}%`;
+  document.getElementById("kpiTedori").textContent=yen(r.tedori);
+
+  const rows=[];
+  if(r.type==="business"){
+    rows.push(["事業所得（売上−経費）",r.bizIncome,false]);
+    rows.push([r.incDedLabel,-r.incDed,true]);
+    rows.push(["＝ 総所得（控除後）",r.sohShotoku,false,"mid"]);
+  }else{
+    rows.push([r.type==="salary"?"給与収入（額面）":"年金収入",r.A,false]);
+    rows.push([r.incDedLabel,-r.incDed,true]);
+    rows.push([r.type==="salary"?"＝ 給与所得":"＝ 雑所得（年金）",r.sohShotoku,false,"mid"]);
+  }
+  if((r.reGross||0)>0) rows.push(["＋ 不動産所得（総合・合算）",r.reGross,true]);
+  if(r.re && r.re.lossForAggregation>0) rows.push(["− 不動産赤字の損益通算",-r.re.lossForAggregation,true]);
+  rows.push(["所得税＋復興特別税",r.incomeTaxTotal,false]);
+  rows.push(["住民税（所得割＋均等割）",r.residentTax,false]);
+  if(r.bizTax>0) rows.push(["個人事業税",r.bizTax,false]);
+  if(r.type==="business"){
+    rows.push(["国民健康保険（概算）",r.nhi,false]);
+    rows.push(["国民年金",r.pension,false]);
+  }else{
+    rows.push(["社会保険料（天引き）",r.tenbiki,false]);
+  }
+  if(r.st && r.st.sepTaxable>0) rows.push(["株・配当 分離課税（20.315%）",r.st.sepTax,false]);
+  if(r.st && r.st.carryForward>0) rows.push(["翌年へ繰越す譲渡損失",-r.st.carryForward,true]);
+  let html="";
+  rows.forEach(([l,v,ind,cls])=>html+=`<tr class="${cls||''}"><td class="${ind?'ind':''}">${l}</td><td>${(v<0?'−':'')+yen(Math.abs(v))}</td></tr>`);
+  html+=`<tr class="sum"><td>税金＋社会保険 合計</td><td>${yen(r.totalBurden)}</td></tr>`;
+  document.getElementById("brkTable").innerHTML=html;
+
+  document.getElementById("furusatoLimit").textContent=yen(r.furusatoLimit);
+  const remain=r.furusatoLimit-(+S.furusatoDone||0);
+  document.getElementById("furusatoRemain").innerHTML=(+S.furusatoDone>0)
+    ? `寄付済み ${yen(+S.furusatoDone)} → <b>あと ${yen(Math.max(0,remain))}</b> まで（自己負担2,000円想定）`
+    : `自己負担2,000円で、実質この額まで寄付できる目安です。`;
+
+  const cal=buildCalendar(r), ul=document.getElementById("calList");
+  ul.innerHTML = cal.length===0
+    ? `<li class="muted">納付イベントはまだありません（所得を入力すると表示されます）。</li>`
+    : cal.map(([d,t,a])=>`<li><span class="d">${d}</span><span class="t">${t}</span><span class="a">${yen(a)}</span></li>`).join("")
+      + `<li class="total"><span>来年の納付 合計</span><span>${yen(cal.reduce((s,[,,a])=>s+a,0))}</span></li>`;
+  renderFurusatoCompare(r);
+  renderDeductionChecklist(r);
+}
+
+function renderFurusatoCompare(r){
+  const el=document.getElementById("furusatoCompare");
+  if(r.donate<=2000){ el.innerHTML=`<p class="muted">所得を入力すると、ふるさと納税の効果が表示されます。</p>`; return; }
+  const yesIt=r.incomeTaxTotal-r.fIncomeTaxSave, yesRt=r.residentTax-r.fResidentSave, yesTi=Math.max(0,r.taxableIncome-r.fDeduct);
+  const net=r.fReikin-2000;
+  el.innerHTML=`
+    <table class="cmp">
+      <thead><tr><th></th><th>しない</th><th>上限まで寄付</th><th>差</th></tr></thead>
+      <tbody>
+        <tr><td>課税所得（所得税）</td><td>${yen(r.taxableIncome)}</td><td>${yen(yesTi)}</td><td class="dn">−${yen(r.fDeduct)}</td></tr>
+        <tr><td>所得税＋復興税</td><td>${yen(r.incomeTaxTotal)}</td><td>${yen(yesIt)}</td><td class="dn">−${yen(r.fIncomeTaxSave)}</td></tr>
+        <tr><td>住民税</td><td>${yen(r.residentTax)}</td><td>${yen(yesRt)}</td><td class="dn">−${yen(r.fResidentSave)}</td></tr>
+        <tr><td>社会保険料</td><td>${yen(r.social)}</td><td>${yen(r.social)}</td><td class="muted">変わらない</td></tr>
+        <tr class="sum"><td>税＋社保 合計</td><td>${yen(r.totalBurden)}</td><td>${yen(r.totalBurden-r.fDeduct)}</td><td class="dn">−${yen(r.fDeduct)}</td></tr>
+      </tbody>
+    </table>
+    <div class="fnote">
+      <p>💡 <b>ふるさと納税は「節税」ではなく「税金の前払い＋返礼品」</b>。税金は合計${yen(r.fDeduct)}減りますが、寄付で${yen(r.donate)}払うので<b>現金は実質2,000円多く出ます</b>。そのかわり返礼品（目安 寄付額の約30%＝約${yen(r.fReikin)}分）がもらえます。</p>
+      <p class="benefit">実質のおトク ≈ 返礼品 ${yen(r.fReikin)} − 自己負担 2,000円 = <b>${net>=0?'＋':'−'}${yen(Math.abs(net))}</b>（上限¥${r.donate.toLocaleString()}を寄付した場合）</p>
+    </div>`;
+}
+function renderDeductionChecklist(r){
+  const combined=r.mr+0.10;
+  document.getElementById("marginalNote").textContent=
+    `あなたの限界税率は概算で 所得税${Math.round(r.mr*100)}%＋住民税10%＝約${Math.round(combined*100)}%。所得控除が1万円増えるごとに約${yen(10000*combined)}の節税。`;
+  const items=[];
+  if((+S.kyosai||0)===0) items.push(["小規模企業共済 / iDeCo",`掛金が全額所得控除。個人事業主の小規模共済は年84万円まで。満額なら約${yen(840000*combined)}の節税（掛けたお金は積立として残る）。`]);
+  if((+S.lifeIns||0)===0) items.push(["生命保険料控除",`生命・介護医療・個人年金で最大12万円控除 → 約${yen(120000*combined)}の節税。`]);
+  if((+S.otherDed||0)===0) items.push(["医療費控除",`年10万円（or 所得の5%）を超えた医療費が対象。生計を同じくする家族分も合算可。`]);
+  if((+S.dependents||0)===0) items.push(["扶養・配偶者控除",`扶養家族がいれば1人38万円〜（19〜22歳は63万、70歳以上等で増）。約${yen(380000*combined)}〜の節税。`]);
+  items.push(["ふるさと納税",`上限 約${yen(r.furusatoLimit)}まで。実質2,000円で返礼品（上の比較を参照）。`]);
+  items.push(["住宅ローン控除（税額控除）",`これは所得控除ではなく“税額から直接”引く控除。該当すれば効果大。年末残高×0.7%が目安。`]);
+  document.getElementById("deductionList").innerHTML=items.map(([t,d])=>`<li><b>${t}</b><span>${d}</span></li>`).join("");
+}
+
+/* ---------- フォーム同期 ---------- */
+const fields=["year","filing","biztype","yoteiBase","pensionAge","autoSocial","nhiPeople",
+  "nhiManual","pensionManual","kyosai","lifeIns","dependents","otherDed","furusatoDone"];
+function syncFormFromState(){
+  fields.forEach(f=>{ const el=document.getElementById(f); if(el) el.value=S[f]; });
+  document.querySelectorAll('[data-ns]').forEach(el=>{
+    const v=(S[el.dataset.ns]||{})[el.dataset.key];
+    if(el.type==="checkbox") el.checked=!!v; else if(v!=null) el.value=v;
+  });
+  document.getElementById("manualSocialWrap").style.display=S.autoSocial==="1"?"none":"grid";
+  renderTypeUI();
+}
+function bindForm(){
+  document.querySelectorAll("#incomeTypeSeg .seg-btn").forEach(b=>b.addEventListener("click",()=>{
+    S.incomeType=b.dataset.type; save(); renderTypeUI(); renderMonths(); renderResults();
+  }));
+  fields.forEach(f=>{
+    const el=document.getElementById(f);
+    el.addEventListener("input",()=>{
+      S[f]=(el.type==="number")?(+el.value||0):el.value;
+      if(f==="autoSocial") document.getElementById("manualSocialWrap").style.display=el.value==="1"?"none":"grid";
+      save(); renderResults();
+    });
+  });
+  document.getElementById("resetBtn").addEventListener("click",()=>{
+    if(confirm("入力をすべて消して初期状態に戻しますか？")){ S=blankState(); save(); syncFormFromState(); renderMonths(); renderResults(); }
+  });
+  document.getElementById("sampleBtn").addEventListener("click",()=>{
+    const t=S.incomeType;
+    S.months=MONTHS.map((_,i)=>{
+      if(t==="business") return { sales:500000+(i%3)*80000, exp:180000, status:i<6?"fix":"pred" };
+      if(t==="salary")   return { sales:350000+(i===5||i===11?300000:0), exp:52000, status:i<6?"fix":"pred" };
+      return { sales:200000, exp:15000, status:i<6?"fix":"pred" }; // pension
+    });
+    save(); syncFormFromState(); renderMonths(); renderResults();
+  });
+  document.getElementById("exportBtn").addEventListener("click",exportData);
+  document.getElementById("importBtn").addEventListener("click",()=>document.getElementById("importFile").click());
+  document.getElementById("importFile").addEventListener("change",importData);
+}
+
+function exportData(){
+  const payload=JSON.stringify({app:"tedori-yohou",version:1,savedAt:new Date().toISOString(),data:S},null,2);
+  const blob=new Blob([payload],{type:"application/json"});
+  const url=URL.createObjectURL(blob), a=document.createElement("a");
+  a.href=url; a.download=`手取り予報_${S.year||"data"}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function importData(e){
+  const file=e.target.files&&e.target.files[0]; if(!file) return;
+  const reader=new FileReader();
+  reader.onload=ev=>{
+    try{
+      const parsed=JSON.parse(ev.target.result);
+      const data=parsed&&parsed.data?parsed.data:parsed;
+      if(!data||!Array.isArray(data.months)) throw new Error("形式が違います");
+      S=Object.assign(blankState(),data); if(!S.incomeType) S.incomeType="business";
+      save(); syncFormFromState(); renderMonths(); renderResults();
+      alert("読み込みました。");
+    }catch(err){ alert("読み込めませんでした: "+err.message); }
+    finally{ e.target.value=""; }
+  };
+  reader.readAsText(file);
+}
+
+function bindNested(){
+  document.querySelectorAll('[data-ns]').forEach(el=>{
+    const ns=el.dataset.ns, key=el.dataset.key, ev=el.type==="checkbox"?"change":"input";
+    el.addEventListener(ev, ()=>{
+      if(!S[ns]) S[ns]={};
+      S[ns][key] = el.type==="checkbox" ? el.checked : (el.type==="number" ? (+el.value||0) : el.value);
+      save(); renderResults();
+    });
+  });
+}
+
+/* ---------- 起動 ---------- */
+syncFormFromState(); bindForm(); bindNested(); renderMonths(); renderResults();
+</script>
+</body>
+</html>

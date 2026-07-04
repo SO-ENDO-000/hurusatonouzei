@@ -1,0 +1,12 @@
+# OS / editor
+Thumbs.db
+Desktop.ini
+.DS_Store
+*.swp
+*~
+
+# Claude Code local overrides（launch.json は共有するので残す）
+.claude/settings.local.json
+
+# 依存（将来用）
+node_modules/
