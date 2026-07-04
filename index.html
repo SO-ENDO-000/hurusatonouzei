@@ -123,7 +123,7 @@
 <body>
 <div class="wrap">
   <header class="app">
-    <h1>手取り予報 <span class="muted" style="font-size:13px;font-weight:400">（仮称・v0.8）</span></h1>
+    <h1>手取り予報 <span class="muted" style="font-size:13px;font-weight:400">（仮称・v0.9）</span></h1>
     <p class="tag">給与・事業・年金＋株・不動産を月別の確定/予測で入れて、税金・手取り・来年の納付・ふるさと納税の効果を予報。</p>
   </header>
 
@@ -298,6 +298,63 @@
         </div>
       </details>
 
+      <details class="adv" id="shohiDetails">
+        <summary>消費税を計算に含める（事業者）</summary>
+        <div style="margin-top:8px">
+          <label class="f"><input type="checkbox" data-ns="shohi" data-key="enable" id="sh_enable">　消費税を計算に含める（課税事業者・インボイス登録者）</label>
+          <label class="f">課税方式</label>
+          <select data-ns="shohi" data-key="method" id="sh_method">
+            <option value="menzei">免税事業者（納付なし）</option>
+            <option value="waritokurei">2割特例（売上税額×20%・令和8年分まで）</option>
+            <option value="kani">簡易課税（みなし仕入率）</option>
+            <option value="honsoku">本則課税（売上税額−仕入税額）</option>
+          </select>
+          <label class="f">簡易課税の業種（簡易課税のとき）</label>
+          <select data-ns="shohi" data-key="kaniType" id="sh_kaniType">
+            <option value="1">第1種 卸売（90%）</option>
+            <option value="2">第2種 小売（80%）</option>
+            <option value="3">第3種 製造・建設（70%）</option>
+            <option value="4">第4種 飲食など（60%）</option>
+            <option value="5">第5種 サービス業（50%）</option>
+            <option value="6">第6種 不動産（40%）</option>
+          </select>
+          <label class="f">本則課税：年間の課税仕入（経費・税抜／本則のとき）</label>
+          <input type="number" step="10000" data-ns="shohi" data-key="taxablePurchase" id="sh_purchase" value="0">
+          <p class="hint">課税売上は上の月別売上（合計）を使います。免税/課税・2割特例の対象かは自分で選択（基準期間の課税売上1000万円超で強制課税）。軽減税率8%混在・中間申告は未対応。</p>
+        </div>
+      </details>
+
+      <details class="adv" id="jutakuDetails">
+        <summary>住宅ローン控除（税額控除）</summary>
+        <div style="margin-top:8px">
+          <label class="f"><input type="checkbox" data-ns="jutaku" data-key="enable" id="ju_enable">　住宅ローン控除を含める</label>
+          <label class="f">年末の借入残高</label>
+          <input type="number" step="100000" data-ns="jutaku" data-key="balance" id="ju_balance" value="0">
+          <div class="row2">
+            <div>
+              <label class="f">住宅の種類</label>
+              <select data-ns="jutaku" data-key="kind" id="ju_kind">
+                <option value="shinchiku">新築・買取再販</option>
+                <option value="chuko">中古（既存住宅）</option>
+              </select>
+            </div>
+            <div>
+              <label class="f">省エネ性能</label>
+              <select data-ns="jutaku" data-key="eco" id="ju_eco">
+                <option value="nintei">認定住宅（長期優良・低炭素）</option>
+                <option value="zeh">ZEH水準</option>
+                <option value="shoene">省エネ基準</option>
+                <option value="sonota">その他（非省エネ）</option>
+              </select>
+            </div>
+          </div>
+          <label class="f">入居年（西暦）</label>
+          <input type="number" step="1" data-ns="jutaku" data-key="moveInYear" id="ju_year" value="2026">
+          <label class="f"><input type="checkbox" data-ns="jutaku" data-key="kosodate" id="ju_kosodate">　子育て・若者夫婦世帯（限度額の上乗せ対象）</label>
+          <p class="hint">控除＝年末残高（限度額まで）×0.7%。所得税から引き、余れば住民税（上限＝課税所得×5%かつ97,500円）。合計所得2,000万円超は対象外。各年の残高逓減は未反映（初年度残高で概算）。</p>
+        </div>
+      </details>
+
       <label class="f" style="margin-top:12px">すでに寄付したふるさと納税（年額）</label>
       <input type="number" id="furusatoDone" step="1000" value="0">
 
@@ -406,6 +463,18 @@ const TAX = {
   dividendCreditResident: 0.028,    // 配当控除 住民税分（同上）
   blueRealestate: { "10":100000, "55":550000, "65":650000, none:0 }, // 不動産の青色控除
 };
+TAX.shohi = { // 消費税
+  rate:0.10, waritokureiRate:0.20,
+  minashi:{ "1":0.90,"2":0.80,"3":0.70,"4":0.60,"5":0.50,"6":0.40 }, // 簡易課税みなし仕入率
+  waritokureiLastYear:2026,  // 2割特例は個人は令和8年分が最終
+};
+TAX.jutaku = { // 住宅ローン控除
+  rate:0.007, residentCapRate:0.05, residentCapMax:97500, incomeLimit:20000000,
+  limits:{ "2026":{  // 令和8年入居・借入限度額（据置採用・確定後に差替）
+    shinchiku:{ nintei:{normal:45000000,kosodate:50000000}, zeh:{normal:35000000,kosodate:45000000}, shoene:{normal:30000000,kosodate:40000000}, sonota:{normal:0,kosodate:0} },
+    chuko:{ nintei:{normal:30000000,kosodate:30000000}, zeh:{normal:30000000,kosodate:30000000}, shoene:{normal:30000000,kosodate:30000000}, sonota:{normal:20000000,kosodate:20000000} }
+  }}
+};
 
 // 給与所得控除 ※TODO 令和7年改正で最低額が変わった可能性（要検証）
 function salaryDeduction(inc){
@@ -472,6 +541,39 @@ function calcRealestate(re){
   if(reIncome>=0) return { income: reIncome, lossForAggregation:0, blue };
   return { income:0, lossForAggregation: -reIncome, blue };
 }
+// 消費税（事業者向け・所得税とは別建て）
+function shohiMethodLabel(m){ return {menzei:"免税",waritokurei:"2割特例",kani:"簡易課税",honsoku:"本則課税"}[m]||m; }
+function calcShohi(sh, salesA, year){
+  sh = sh || {};
+  if(!sh.enable) return { payable:0, method:"none", salesTax:0, note:"" };
+  const rate = TAX.shohi.rate;
+  const sales = sh.useSalesA ? (salesA||0) : (+sh.taxableSales||0);
+  const salesTax = Math.round(sales*rate);
+  let payable=0, note="", m=sh.method;
+  if(m==="menzei"){ payable=0; note="免税事業者（納付なし）"; }
+  else if(m==="waritokurei"){ payable=Math.round(salesTax*TAX.shohi.waritokureiRate); if((+year||0)>TAX.shohi.waritokureiLastYear) note="⚠2割特例は個人は令和8年分が最終"; }
+  else if(m==="kani"){ const r=TAX.shohi.minashi[sh.kaniType]||0.5; payable=Math.round(salesTax*(1-r)); note="簡易課税：事前届出が必要"; }
+  else if(m==="honsoku"){ payable=Math.max(0, salesTax - Math.round((+sh.taxablePurchase||0)*rate)); note="本則課税：仕入税額控除にインボイス保存が必要"; }
+  return { payable:Math.max(0,payable), method:m, salesTax, sales, note };
+}
+// 住宅ローン控除（税額控除：所得税→余れば住民税）
+function calcJutakuLoan(ju, incomeTaxTotal, taxableIncome, residentIncomePortion, totalIncome){
+  ju = ju || {};
+  if(!ju.enable || (+ju.balance||0)<=0) return { applied:false, credit:0, fromIncome:0, fromResident:0, note:"" };
+  if(totalIncome > TAX.jutaku.incomeLimit) return { applied:false, credit:0, fromIncome:0, fromResident:0, note:"合計所得2000万円超のため適用不可" };
+  const yr = TAX.jutaku.limits[ju.moveInYear] ? ju.moveInYear : "2026";
+  const table = TAX.jutaku.limits[yr][ju.kind] || TAX.jutaku.limits[yr].shinchiku;
+  const cell = table[ju.eco] || table.shoene;
+  const limit = ju.kosodate ? cell.kosodate : cell.normal;
+  if(limit<=0) return { applied:false, credit:0, fromIncome:0, fromResident:0, note:"この区分（新築・非省エネ等）は控除対象外" };
+  const targetBalance = Math.min(+ju.balance||0, limit);
+  const credit = Math.floor(targetBalance*TAX.jutaku.rate);
+  const fromIncome = Math.min(credit, incomeTaxTotal);
+  const remainder = credit - fromIncome;
+  const residentCap = Math.min(Math.floor(taxableIncome*TAX.jutaku.residentCapRate), TAX.jutaku.residentCapMax, residentIncomePortion);
+  const fromResident = Math.min(remainder, Math.max(0, residentCap));
+  return { applied:true, credit, fromIncome, fromResident, limit, targetBalance, note:"" };
+}
 
 const MONTHS = ["1月","2月","3月","4月","5月","6月","7月","8月","9月","10月","11月","12月"];
 const KEY = "tedori-yohou-v1";
@@ -492,11 +594,16 @@ function blankState(){
     stock: { gain:0, declareGain:false, carryLoss:0, dividend:0, divMethod:"none" },
     realestate: { income:0, expense:0, blueMode:"none" },
     otherInc: { salary:0, biz:0, pension:0 },
+    shohi: { enable:false, method:"waritokurei", kaniType:"5", taxableSales:0, useSalesA:true, taxablePurchase:0 },
+    jutaku: { enable:false, balance:0, kind:"shinchiku", eco:"shoene", moveInYear:2026, kosodate:false },
     months: MONTHS.map((_,i)=>({ sales:0, exp:0, status: i<6 ? "fix":"pred" })),
   };
 }
 let S = load() || blankState();
 if(!S.incomeType) S.incomeType = "business"; // 旧データ移行
+if(!S.shohi) S.shohi = blankState().shohi;
+if(!S.jutaku) S.jutaku = blankState().jutaku;
+if(!S.otherInc) S.otherInc = blankState().otherInc;
 
 function load(){ try{ const r=localStorage.getItem(KEY); return r?JSON.parse(r):null; }catch(e){ return null; } }
 let saveT;
@@ -585,6 +692,15 @@ function compute(opts){
   const residentIncomePortion = Math.max(0, taxableResident*TAX.residentRate - adjCredit - st.dividendCreditResident);
   const residentTax = residentIncomePortion + (taxableResident>0 ? TAX.residentPerCapita : 0);
 
+  // 住宅ローン控除（税額控除：所得税→余れば住民税）
+  const totalIncomeForLoan = sohShotoku + st.sepTaxable;
+  const ju = calcJutakuLoan(S.jutaku, incomeTaxTotal, taxableIncome, residentIncomePortion, totalIncomeForLoan);
+  const incomeTaxAfterLoan = Math.max(0, incomeTaxTotal - ju.fromIncome);
+  const residentIncomeAfterLoan = Math.max(0, residentIncomePortion - ju.fromResident);
+  const residentTaxAfterLoan = residentIncomeAfterLoan + (taxableResident>0 ? TAX.residentPerCapita : 0);
+  // 消費税（事業のみ・別建て。課税売上は月別売上Aを流用）
+  const shohi = (type==="business") ? calcShohi(S.shohi, A, S.year) : { payable:0, method:"none", salesTax:0, note:"" };
+
   // ふるさと納税 上限めやす
   const mr = marginalRate(taxableIncome);
   const denomRate = taxableIncome>0 ? mr : TAX.separateFallbackRate;
@@ -594,10 +710,10 @@ function compute(opts){
 
   // 予定納税
   const yoteiThisYear = (+S.yoteiBase||0) >= TAX.yoteiThreshold ? Math.floor((+S.yoteiBase||0)/3) : 0;
-  const yoteiNext = incomeTaxTotal >= TAX.yoteiThreshold ? Math.floor(incomeTaxTotal/3) : 0;
-  const settleIncomeTax = Math.max(0, incomeTaxTotal - yoteiThisYear*2);
+  const yoteiNext = incomeTaxAfterLoan >= TAX.yoteiThreshold ? Math.floor(incomeTaxAfterLoan/3) : 0;
+  const settleIncomeTax = Math.max(0, incomeTaxAfterLoan - yoteiThisYear*2);
 
-  const totalTax = incomeTaxTotal + residentTax + bizTax + st.sepTax;
+  const totalTax = incomeTaxAfterLoan + residentTaxAfterLoan + bizTax + st.sepTax + shohi.payable;
   const totalBurden = totalTax + social;
   const investIncome = st.sepTaxable + st.aggDividend;
   const reGross = Math.max(0, (+(S.realestate||{}).income||0) - (+(S.realestate||{}).expense||0));
@@ -614,7 +730,7 @@ function compute(opts){
 
   return { type, A, B, bizIncome, incDedLabel, incDed, sohShotoku,
     nhi, pension, tenbiki, social, taxableIncome, incomeTaxTotal, mr,
-    residentIncomePortion, residentTax, bizTax, re, st,
+    residentIncomePortion, residentTax, bizTax, re, st, ju, shohi, incomeTaxAfterLoan, residentTaxAfterLoan,
     investIncome, reGross, grossAll, otherSoh, furusatoLimit,
     donate, fDeduct, fIncomeTaxSave, fResidentSave, fReikin,
     yoteiThisYear, yoteiNext, settleIncomeTax, totalTax, totalBurden,
@@ -631,6 +747,7 @@ function buildCalendar(r){
     [["6","第1期"],["8","第2期"],["10","第3期"],["翌1","第4期"]].forEach(([m,l])=>ev.push([`${N}/${m}`,`住民税 ${l}`,q])); }
   if(r.bizTax>0){ const h=Math.round(r.bizTax/2);
     ev.push([`${N}/8`,"個人事業税 第1期",h]); ev.push([`${N}/11`,"個人事業税 第2期",h]); }
+  if(r.shohi && r.shohi.payable>0) ev.push([`${N}/3/31`,"消費税（確定申告・納付）",r.shohi.payable]);
   return ev;
 }
 
@@ -654,6 +771,7 @@ function renderTypeUI(){
   document.getElementById("oi_pension_w").style.display = S.incomeType==="pension" ? "none":"block";
   const simpleLabels={ salary:"年間の給与収入（額面）", business:"年間の事業所得（売上−経費・青色控除前）", pension:"年間の年金収入" };
   const sl=document.getElementById("simpleIncomeLabel"); if(sl) sl.textContent=simpleLabels[S.incomeType]||"年間の所得";
+  document.getElementById("shohiDetails").style.display = (S.simpleMode||!biz)?"none":"block";
 }
 function renderMonths(){
   const tb=document.getElementById("monthBody"); tb.innerHTML="";
@@ -711,8 +829,11 @@ function renderResults(){
   if((r.reGross||0)>0) rows.push(["＋ 不動産所得（総合・合算）",r.reGross,true]);
   if(r.re && r.re.lossForAggregation>0) rows.push(["− 不動産赤字の損益通算",-r.re.lossForAggregation,true]);
   rows.push(["所得税＋復興特別税",r.incomeTaxTotal,false]);
+  if(r.ju && r.ju.fromIncome>0){ rows.push(["住宅ローン控除（所得税分）",-r.ju.fromIncome,true]); rows.push(["＝ 所得税（控除後）",r.incomeTaxAfterLoan,false,"mid"]); }
   rows.push(["住民税（所得割＋均等割）",r.residentTax,false]);
+  if(r.ju && r.ju.fromResident>0){ rows.push(["住宅ローン控除（住民税分・翌年度）",-r.ju.fromResident,true]); rows.push(["＝ 住民税（控除後）",r.residentTaxAfterLoan,false,"mid"]); }
   if(r.bizTax>0) rows.push(["個人事業税",r.bizTax,false]);
+  if(r.shohi && r.shohi.payable>0) rows.push(["消費税（"+shohiMethodLabel(r.shohi.method)+"）",r.shohi.payable,false]);
   if(r.type==="business"){
     rows.push(["国民健康保険（概算）",r.nhi,false]);
     rows.push(["国民年金",r.pension,false]);
@@ -823,9 +944,10 @@ function applyMode(){
   const simple=!!S.simpleMode;
   document.querySelectorAll(".modebtn").forEach(b=>b.classList.toggle("on",(b.dataset.mode==="simple")===simple));
   document.getElementById("simpleIncomeWrap").style.display=simple?"block":"none";
-  ["monthCard","otherIncDetails","realestateDetails","calSection","deductionCard"].forEach(id=>{
+  ["monthCard","otherIncDetails","realestateDetails","calSection","deductionCard","jutakuDetails"].forEach(id=>{
     const el=document.getElementById(id); if(el) el.style.display=simple?"none":"block";
   });
+  document.getElementById("shohiDetails").style.display = (simple||S.incomeType!=="business")?"none":"block";
 }
 function bindForm(){
   document.querySelectorAll("#incomeTypeSeg .seg-btn").forEach(b=>b.addEventListener("click",()=>{
