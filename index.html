@@ -100,6 +100,10 @@
     font-size:12.5px;cursor:pointer;color:var(--sub);font-family:inherit}
   .toolbar button:hover{border-color:var(--accent);color:var(--accent)}
   .hint{font-size:12px;color:var(--sub);background:#f2f4f7;border-radius:8px;padding:8px 10px;margin:8px 0 0}
+  .modebar{display:flex;align-items:center;gap:8px;margin:0 0 14px}
+  .modebar-l{font-size:12.5px;color:var(--sub)}
+  .modebtn{border:1px solid var(--line);background:#fff;border-radius:20px;padding:6px 14px;font-size:13px;cursor:pointer;color:var(--sub);font-family:inherit}
+  .modebtn.on{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600}
   table.cmp{width:100%;border-collapse:collapse;font-size:13.5px}
   table.cmp th,table.cmp td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
   table.cmp th:first-child,table.cmp td:first-child{text-align:left;color:var(--sub)}
@@ -119,11 +123,17 @@
 <body>
 <div class="wrap">
   <header class="app">
-    <h1>手取り予報 <span class="muted" style="font-size:13px;font-weight:400">（仮称・v0.7）</span></h1>
+    <h1>手取り予報 <span class="muted" style="font-size:13px;font-weight:400">（仮称・v0.8）</span></h1>
     <p class="tag">給与・事業・年金＋株・不動産を月別の確定/予測で入れて、税金・手取り・来年の納付・ふるさと納税の効果を予報。</p>
   </header>
 
   <div class="privacy">🔒 入力データはこの端末のブラウザ内（localStorage）だけに保存され、<b>外部サーバーには一切送信されません</b>。</div>
+
+  <div class="modebar">
+    <span class="modebar-l">表示：</span>
+    <button class="modebtn" data-mode="detail">くわしい</button>
+    <button class="modebtn" data-mode="simple">かんたん（所得＋株だけ）</button>
+  </div>
 
   <div class="banner">
     <span>⚠️</span>
@@ -144,6 +154,11 @@
 
       <label class="f">対象年（西暦）</label>
       <input type="number" id="year" step="1">
+
+      <div id="simpleIncomeWrap" style="display:none">
+        <label class="f" id="simpleIncomeLabel">年間の所得</label>
+        <input type="number" id="simpleIncome" step="10000" value="0">
+      </div>
 
       <!-- 事業所得だけの設定 -->
       <div id="businessFields">
@@ -297,7 +312,7 @@
     </section>
 
     <!-- 月別入力 -->
-    <section class="card">
+    <section class="card" id="monthCard">
       <h2><span class="n">2</span><span id="monthTitle">月別の収入</span></h2>
       <p class="muted" style="margin:-4px 0 10px">各月の状態を <span class="stbtn fix" style="cursor:default">確定</span> / <span class="stbtn pred" style="cursor:default">予測</span> で切り替え。済んだ月＝確定／これから＝予測。</p>
       <table class="months">
@@ -328,8 +343,10 @@
           <span class="big" id="furusatoLimit">¥0</span>
           <p class="muted" id="furusatoRemain" style="margin:4px 0 0"></p>
         </div>
+        <div id="calSection">
         <h2 style="margin:18px 0 10px;font-size:14px">🗓 来年の納付カレンダー（現金じゅんび）</h2>
         <ul class="cal" id="calList"></ul>
+        </div>
       </div>
     </div>
   </section>
@@ -347,7 +364,7 @@
   </section>
 
   <!-- ほかに使える控除チェック -->
-  <section class="card" style="margin-top:16px">
+  <section class="card" id="deductionCard" style="margin-top:16px">
     <h2><span class="n">5</span>ほかに使える控除チェック</h2>
     <p class="muted" id="marginalNote" style="margin:-4px 0 10px"></p>
     <ul class="checklist" id="deductionList"></ul>
@@ -469,7 +486,7 @@ const TYPES = {
 /* ---------- 状態 ---------- */
 function blankState(){
   return {
-    incomeType:"business", year:2026, filing:"65", biztype:"5", yoteiBase:0, pensionAge:"under65",
+    incomeType:"business", simpleMode:false, simpleIncome:0, year:2026, filing:"65", biztype:"5", yoteiBase:0, pensionAge:"under65",
     autoSocial:"1", nhiPeople:1, nhiManual:0, pensionManual:0,
     kyosai:0, lifeIns:0, dependents:0, otherDed:0, furusatoDone:0,
     stock: { gain:0, declareGain:false, carryLoss:0, dividend:0, divMethod:"none" },
@@ -498,8 +515,8 @@ function round1000(n){ return Math.max(0, Math.floor(n/1000)*1000); }
 function compute(opts){
   opts = opts || {};
   const type = S.incomeType;
-  const A = S.months.reduce((a,m)=>a+(+m.sales||0),0); // 収入側（売上/給与/年金収入）
-  const B = S.months.reduce((a,m)=>a+(+m.exp||0),0);   // 事業=経費、給与/年金=社保天引き
+  const A = S.simpleMode ? (+S.simpleIncome||0) : S.months.reduce((a,m)=>a+(+m.sales||0),0); // 収入側
+  const B = S.simpleMode ? 0 : S.months.reduce((a,m)=>a+(+m.exp||0),0);                       // 事業=経費 / 給与・年金=社保天引き
 
   let sohShotoku=0, incDedLabel="", incDed=0, bizIncome=0, blue=0, bizTax=0, grossForTedori=0;
 
@@ -548,6 +565,7 @@ function compute(opts){
     }else{ nhi=+S.nhiManual||0; pension=+S.pensionManual||0; }
   }else{
     tenbiki = B; // 給与/年金は天引き社保
+    if(S.simpleMode && type==="salary") tenbiki = Math.round(A*0.15); // かんたん: 給与の社保を額面×15%で概算
   }
   const social = nhi + pension + tenbiki;
 
@@ -634,6 +652,8 @@ function renderTypeUI(){
   document.getElementById("oi_salary_w").style.display = S.incomeType==="salary" ? "none":"block";
   document.getElementById("oi_biz_w").style.display = S.incomeType==="business" ? "none":"block";
   document.getElementById("oi_pension_w").style.display = S.incomeType==="pension" ? "none":"block";
+  const simpleLabels={ salary:"年間の給与収入（額面）", business:"年間の事業所得（売上−経費・青色控除前）", pension:"年間の年金収入" };
+  const sl=document.getElementById("simpleIncomeLabel"); if(sl) sl.textContent=simpleLabels[S.incomeType]||"年間の所得";
 }
 function renderMonths(){
   const tb=document.getElementById("monthBody"); tb.innerHTML="";
@@ -739,6 +759,7 @@ function renderFurusatoCompare(r){
       </tbody>
     </table>
     <div class="fnote">
+      <p>📉 <b>控除の内訳</b>：所得税から <b>−${yen(r.fIncomeTaxSave)}</b>（今年の確定申告で還付・軽減）＋ 住民税から <b>−${yen(r.fResidentSave)}</b>（来年6月〜の住民税から軽減）＝ 合計 <b>−${yen(r.fDeduct)}</b>。</p>
       <p>💡 <b>ふるさと納税は「節税」ではなく「税金の前払い＋返礼品」</b>。税金は合計${yen(r.fDeduct)}減りますが、寄付で${yen(r.donate)}払うので<b>現金は実質2,000円多く出ます</b>。そのかわり返礼品（目安 寄付額の約30%＝約${yen(r.fReikin)}分）がもらえます。</p>
       <p class="benefit">実質のおトク ≈ 返礼品 ${yen(r.fReikin)} − 自己負担 2,000円 = <b>${net>=0?'＋':'−'}${yen(Math.abs(net))}</b>（上限¥${r.donate.toLocaleString()}を寄付した場合）</p>
     </div>`;
@@ -786,7 +807,7 @@ function renderDividendCompare(){
 }
 
 /* ---------- フォーム同期 ---------- */
-const fields=["year","filing","biztype","yoteiBase","pensionAge","autoSocial","nhiPeople",
+const fields=["year","simpleIncome","filing","biztype","yoteiBase","pensionAge","autoSocial","nhiPeople",
   "nhiManual","pensionManual","kyosai","lifeIns","dependents","otherDed","furusatoDone"];
 function syncFormFromState(){
   fields.forEach(f=>{ const el=document.getElementById(f); if(el) el.value=S[f]; });
@@ -796,10 +817,22 @@ function syncFormFromState(){
   });
   document.getElementById("manualSocialWrap").style.display=S.autoSocial==="1"?"none":"grid";
   renderTypeUI();
+  applyMode();
+}
+function applyMode(){
+  const simple=!!S.simpleMode;
+  document.querySelectorAll(".modebtn").forEach(b=>b.classList.toggle("on",(b.dataset.mode==="simple")===simple));
+  document.getElementById("simpleIncomeWrap").style.display=simple?"block":"none";
+  ["monthCard","otherIncDetails","realestateDetails","calSection","deductionCard"].forEach(id=>{
+    const el=document.getElementById(id); if(el) el.style.display=simple?"none":"block";
+  });
 }
 function bindForm(){
   document.querySelectorAll("#incomeTypeSeg .seg-btn").forEach(b=>b.addEventListener("click",()=>{
     S.incomeType=b.dataset.type; save(); renderTypeUI(); renderMonths(); renderResults();
+  }));
+  document.querySelectorAll(".modebtn").forEach(b=>b.addEventListener("click",()=>{
+    S.simpleMode=b.dataset.mode==="simple"; save(); applyMode(); renderResults();
   }));
   fields.forEach(f=>{
     const el=document.getElementById(f);
