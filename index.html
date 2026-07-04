@@ -105,6 +105,7 @@
   table.cmp th:first-child,table.cmp td:first-child{text-align:left;color:var(--sub)}
   table.cmp thead th{color:var(--sub);font-size:12px;font-weight:600}
   table.cmp tr.sum td{border-top:2px solid var(--ink);font-weight:800}
+  table.cmp tr.best td{background:var(--accent-weak);font-weight:700}
   table.cmp .dn{color:var(--accent);font-weight:700}
   .fnote{margin-top:12px;font-size:13px;background:var(--accent-weak);border:1px solid #cfe4d7;border-radius:10px;padding:10px 12px}
   .fnote p{margin:0 0 6px}
@@ -118,7 +119,7 @@
 <body>
 <div class="wrap">
   <header class="app">
-    <h1>手取り予報 <span class="muted" style="font-size:13px;font-weight:400">（仮称・v0.5）</span></h1>
+    <h1>手取り予報 <span class="muted" style="font-size:13px;font-weight:400">（仮称・v0.6）</span></h1>
     <p class="tag">給与・事業・年金＋株・不動産を月別の確定/予測で入れて、税金・手取り・来年の納付・ふるさと納税の効果を予報。</p>
   </header>
 
@@ -329,6 +330,12 @@
     <div id="furusatoCompare"></div>
   </section>
 
+  <!-- 配当の課税方式 比較 -->
+  <section class="card" id="divCompareCard" style="margin-top:16px;display:none">
+    <h2>💹 配当：申告不要 / 分離 / 総合 の比較</h2>
+    <div id="divCompare"></div>
+  </section>
+
   <!-- ほかに使える控除チェック -->
   <section class="card" style="margin-top:16px">
     <h2><span class="n">5</span>ほかに使える控除チェック</h2>
@@ -410,11 +417,12 @@ function adjustmentCredit(pmd, taxableResident, totalIncome){
   return Math.max((pmd-(taxableResident-2000000))*0.05, 2500);
 }
 // 株・配当（分離課税レーン）※NISA・特定口座源泉あり申告不要は除外
-function calcStock(s){
+function calcStock(s, methodOverride){
   s = s || {};
+  const method = methodOverride || (s.divMethod||"none");     // 配当の課税方式（比較用に上書き可）
   const gain = s.declareGain ? (+s.gain||0) : 0;              // 申告しない譲渡益は寄与0
-  const divSep = (s.divMethod==="sep") ? (+s.dividend||0) : 0;
-  const divAgg = (s.divMethod==="agg") ? (+s.dividend||0) : 0;
+  const divSep = (method==="sep") ? (+s.dividend||0) : 0;
+  const divAgg = (method==="agg") ? (+s.dividend||0) : 0;
   const afterCarry = (gain + divSep) - (+s.carryLoss||0);
   let sepTaxable=0, carryForward=0;
   if(afterCarry<=0) carryForward = -afterCarry; else sepTaxable = afterCarry;
@@ -476,7 +484,8 @@ function calcIncomeTax(t){ for(const [c,r,d] of TAX.incomeBrackets){ if(t<=c) re
 function marginalRate(t){ for(const [c,r] of TAX.incomeBrackets){ if(t<=c) return r; } return 0.45; }
 function round1000(n){ return Math.max(0, Math.floor(n/1000)*1000); }
 
-function compute(){
+function compute(opts){
+  opts = opts || {};
   const type = S.incomeType;
   const A = S.months.reduce((a,m)=>a+(+m.sales||0),0); // 収入側（売上/給与/年金収入）
   const B = S.months.reduce((a,m)=>a+(+m.exp||0),0);   // 事業=経費、給与/年金=社保天引き
@@ -506,7 +515,7 @@ function compute(){
   // 不動産所得（総合課税へ合流）・株/配当（分離課税レーン）
   const re = calcRealestate(S.realestate);
   sohShotoku = Math.max(0, sohShotoku + re.income - re.lossForAggregation);
-  const st = calcStock(S.stock);
+  const st = calcStock(S.stock, opts.divMethod);
   sohShotoku = sohShotoku + st.aggDividend;
 
   // 社会保険料
@@ -685,6 +694,7 @@ function renderResults(){
       + `<li class="total"><span>来年の納付 合計</span><span>${yen(cal.reduce((s,[,,a])=>s+a,0))}</span></li>`;
   renderFurusatoCompare(r);
   renderDeductionChecklist(r);
+  renderDividendCompare();
 }
 
 function renderFurusatoCompare(r){
@@ -720,6 +730,34 @@ function renderDeductionChecklist(r){
   items.push(["ふるさと納税",`上限 約${yen(r.furusatoLimit)}まで。実質2,000円で返礼品（上の比較を参照）。`]);
   items.push(["住宅ローン控除（税額控除）",`これは所得控除ではなく“税額から直接”引く控除。該当すれば効果大。年末残高×0.7%が目安。`]);
   document.getElementById("deductionList").innerHTML=items.map(([t,d])=>`<li><b>${t}</b><span>${d}</span></li>`).join("");
+}
+function renderDividendCompare(){
+  const card=document.getElementById("divCompareCard");
+  const D=+((S.stock||{}).dividend)||0;
+  if(D<=0){ card.style.display="none"; return; }
+  card.style.display="block";
+  const methods=[["none","申告不要（源泉のみ）"],["sep","申告分離（20.315%）"],["agg","総合課税（配当控除）"]];
+  const results=methods.map(([m,label])=>{
+    const r=compute({divMethod:m});
+    const genzei = m==="none" ? Math.round(D*TAX.separateRate) : 0; // 申告不要の源泉税を加えて比較
+    return { label, burden: r.totalBurden+genzei, furusato: Math.round(r.furusatoLimit) };
+  });
+  const minBurden=Math.min.apply(null, results.map(r=>r.burden));
+  const worst=Math.max.apply(null, results.map(r=>r.burden));
+  const best=results.filter(r=>r.burden===minBurden)[0];
+  const rows=results.map(r=>{
+    const isBest=r.burden===minBurden;
+    return `<tr class="${isBest?'best':''}"><td>${r.label}${isBest?' ✓':''}</td><td>${yen(r.burden)}</td><td>${yen(r.furusato)}</td></tr>`;
+  }).join("");
+  document.getElementById("divCompare").innerHTML=`
+    <table class="cmp">
+      <thead><tr><th>配当 ${yen(D)} の課税方式</th><th>税＋社保 合計</th><th>ふるさと上限</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <div class="fnote">
+      <p>この配当なら <b>${best.label}</b> が税負担 最小（${yen(minBurden)}）。いちばん高い方式との差は <b>${yen(worst-minBurden)}</b>。</p>
+      <p class="muted">※ 上場株の<b>譲渡益は総合課税を選べません</b>（常に申告分離20.315%）。選べるのは配当のみ。総合は所得が低い人ほど有利（配当控除）。申告すると国保料・扶養/配偶者の所得判定に影響することがあります（本ツール未反映）。実際に反映するには上の「株・配当」で課税方式を選んでください。</p>
+    </div>`;
 }
 
 /* ---------- フォーム同期 ---------- */
